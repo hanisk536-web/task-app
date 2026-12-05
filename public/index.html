@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Task App</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 520px; margin: 2rem auto; padding: 0 1rem; }
+    form { display: flex; gap: .5rem; }
+    input[type=text] { flex: 1; padding: .5rem; }
+    li { display: flex; align-items: center; gap: .5rem; padding: .4rem 0; }
+    li span { flex: 1; }
+    li.done span { text-decoration: line-through; color: #888; }
+    .error { color: #c00; min-height: 1.2em; }
+  </style>
+</head>
+<body>
+  <h1>Tasks</h1>
+  <form id="new-task">
+    <input type="text" id="title" maxlength="200" placeholder="What needs doing?">
+    <button>Add</button>
+  </form>
+  <p class="error" id="error"></p>
+  <ul id="list"></ul>
+
+  <script>
+    const list = document.getElementById('list');
+    const error = document.getElementById('error');
+
+    async function api(url, options = {}) {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options,
+      });
+      if (res.status === 204) return null;
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
+    function render(tasks) {
+      list.innerHTML = '';
+      for (const task of tasks) {
+        const li = document.createElement('li');
+        if (task.done) li.classList.add('done');
+
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = task.done;
+        box.onchange = () => run(() => api(`/api/tasks/${task.id}`, {
+          method: 'PATCH', body: JSON.stringify({ done: box.checked }),
+        }));
+
+        const span = document.createElement('span');
+        span.textContent = task.title;
+
+        const del = document.createElement('button');
+        del.textContent = 'Delete';
+        del.onclick = () => run(() => api(`/api/tasks/${task.id}`, { method: 'DELETE' }));
+
+        li.append(box, span, del);
+        list.appendChild(li);
+      }
+    }
+
+    // Wraps every write: show errors, then reload from the server so the UI matches the database.
+    async function run(action) {
+      error.textContent = '';
+      try {
+        await action();
+        await load();
+      } catch (err) {
+        error.textContent = err.message;
+        await load();
+      }
+    }
+
+    async function load() {
+      render(await api('/api/tasks'));
+    }
+
+    document.getElementById('new-task').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('title');
+      const title = input.value;
+      run(async () => {
+        await api('/api/tasks', { method: 'POST', body: JSON.stringify({ title }) });
+        input.value = '';
+      });
+    });
+
+    load();
+  </script>
+</body>
+</html>
